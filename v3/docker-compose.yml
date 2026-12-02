@@ -1,0 +1,97 @@
+# TastyIgniter v3 stack, kept separate from the v4 stack in the parent directory so
+# both can run at once. Used to mirror the v3 production site and test updates.
+# Run from this directory (or use ./build.sh here). Overrides go in v3/.env.
+name: tasty-docker-v3
+
+services:
+  app:
+    build:
+      context: ..
+      args:
+        PHP_VERSION: ${PHP_VERSION:-8.1}
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    image: cupnoodles/tastyigniter-v3:php${PHP_VERSION:-8.1}
+    restart: unless-stopped
+    environment:
+      TI_VERSION: ${TI_VERSION:-^3.0}
+      # v3 is EOL and pins packages with published security advisories (Laravel 8,
+      # Guzzle 6, Flysystem 1), which Composer >= 2.9 refuses to install by default.
+      # Prod already runs these; this only affects this local mirror.
+      COMPOSER_NO_BLOCKING: "1"
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_URL: http://localhost:${HTTP_PORT:-8081}
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: tastyigniter
+      DB_USERNAME: tastyigniter
+      DB_PASSWORD: password
+      DB_PREFIX: ${DB_PREFIX:-ti_}
+      # These override whatever a copied prod .env says (real env vars win over .env),
+      # so a prod clone runs with local-safe drivers and plain-http cookies.
+      CACHE_DRIVER: file
+      SESSION_DRIVER: file
+      SESSION_DOMAIN: "null"
+      SESSION_SECURE_COOKIE: "false"
+      QUEUE_CONNECTION: sync
+      BROADCAST_DRIVER: log
+      MAIL_DRIVER: smtp
+      MAIL_MAILER: smtp
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      XDEBUG_MODE: ${XDEBUG_MODE:-off}
+      XDEBUG_CONFIG: client_host=host.docker.internal client_port=9003 start_with_request=yes
+      PHP_IDE_CONFIG: serverName=tastyigniter-v3
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ../php/local.ini:/usr/local/etc/php/conf.d/zz-local.ini:ro
+      - ${TI_PATH:-./tastyigniter}:/var/www/tastyigniter
+      - composer-cache:/home/www/.composer/cache
+    depends_on:
+      db:
+        condition: service_healthy
+
+  webserver:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8081}:80"
+    volumes:
+      - ${TI_PATH:-./tastyigniter}:/var/www/tastyigniter:ro
+      - ./nginx/conf.d/:/etc/nginx/conf.d/:ro
+    depends_on:
+      - app
+
+  # Set MYSQL_IMAGE in v3/.env to match prod, e.g. mysql:5.7 or mariadb:10.6
+  db:
+    image: ${MYSQL_IMAGE:-mysql:8.0}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-3307}:3306"
+    environment:
+      MYSQL_DATABASE: tastyigniter
+      MYSQL_USER: tastyigniter
+      MYSQL_PASSWORD: password
+      MYSQL_ROOT_PASSWORD: password
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ../mysql/my.cnf:/etc/mysql/conf.d/tastyigniter.cnf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8026}:8025"
+
+volumes:
+  dbdata:
+  composer-cache:
