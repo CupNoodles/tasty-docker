@@ -10,6 +10,9 @@ It's only been tested on an Ubuntu host with plain `docker`, so your mileage may
 | `db`        | MySQL 8.4                            | `127.0.0.1:3306` (tastyigniter / password) |
 | `mailpit`   | Catches all outgoing mail            | http://localhost:8025               |
 
+There's also a separate **TastyIgniter v3** stack in [`v3/`](v3/README.md) (port 8081) for mirroring a v3
+production site and testing updates against it. It can run at the same time as this one.
+
 ## Usage
 
 Install `docker` with the compose plugin, clone this repo, and from the repo directory run:
